@@ -211,6 +211,10 @@ details.rev .in{margin-top:10px;display:flex;flex-direction:column;gap:10px}
 .lrow.done .st{color:var(--ok)} .lrow.cur .st,.lrow.next .st{color:var(--accent)}
 .stage{font-size:.78rem;font-weight:800;color:var(--accent);background:var(--accent-soft);display:inline-block;border-radius:6px;padding:2px 9px;margin-bottom:10px}
 .tip{background:var(--sunk);border-radius:12px;padding:10px 14px;font-size:.9rem;color:var(--muted)}
+.ex{margin-top:12px;background:var(--accent-soft);border-radius:var(--r);padding:12px 14px 6px;font-size:.95rem;line-height:1.6}
+.ex .exh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:6px}
+.ex .exh b{color:var(--accent);font-size:.95rem}.ex .exh span{font-size:.78rem;color:var(--muted)}
+.ex p{margin:0 0 8px}.ex+.ex{margin-top:8px}
 .tip b{color:var(--ink)}
 .maplist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column}
 .maplist li{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:baseline}
@@ -466,7 +470,10 @@ function qNext(k){
     ask:'איך ממשיך הנוסח?',opts,
     explain:()=>srcBox(s,ctxHTML(s,p)+paraHTML(p,{marks:[{s:c,e:t.length,cls:'ans'}]}))};
 }
-fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(init).catch(()=>{view.innerHTML='<p class="empty">לא הצלחתי לטעון את נוסח החוקים. רענן את הדף.</p>'});
+// Plain-language explanations are optional: the app still works if explain.json is missing.
+let EX={};
+Promise.all([fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()}),fetch('explain.json').then(r=>r.ok?r.json():{}).catch(()=>({}))])
+  .then(([d,ex])=>{EX=ex||{};init(d)}).catch(()=>{view.innerHTML='<p class="empty">לא הצלחתי לטעון את נוסח החוקים. רענן את הדף.</p>'});
 
 /* ---------- SRS ---------- */
 const st=k=>S.it[k];
@@ -530,6 +537,17 @@ function paraHTML(p,o={}){
     marks=marks.map(m=>({...m,s:m.s-a,e:m.e-a}));t=t.slice(a,b);
   }
   return '<div class="p'+(o.cls?' '+o.cls:'')+'" style="--v:'+(o.flat?0:p.v)+'">'+(o.nolb?'':lbHTML(p))+pre+textWithMarks(t,marks)+post+'</div>';
+}
+// Explanation blocks of a section. Each block is anchored at a paragraph and covers it up to the next anchor;
+// with `ps` (a reading chunk's paragraphs) only blocks whose last paragraph falls in that chunk are returned.
+function exHTML(s,ps){
+  const bl=EX[s.id];if(!bl||!bl.length)return '';
+  const out=[];
+  bl.forEach(([i,t],j)=>{const last=j+1<bl.length?bl[j+1][0]-1:s.paras.length-1;
+    if(ps&&!ps.includes(Math.min(last,s.paras.length-1)))return;
+    out.push(t.split('\n').map(l=>'<p>'+esc(l).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')+'</p>').join(''))});
+  if(!out.length)return '';
+  return out.map(x=>'<aside class="ex"><div class="exh"><b>בשפה פשוטה</b><span>הסבר, לא נוסח החוק. במבחן קובע הנוסח</span></div>'+x+'</aside>').join('');
 }
 function ctxParas(s,p){
   const chain=[];let j=p.par;
@@ -815,6 +833,7 @@ function renderLesson(){
         <label class="toggle"><input type="checkbox" id="hl" ${prefs.hl?'checked':''}> הדגשה</label>
       </div>
       <article class="panel lawtext ${prefs.hl?'hl':''}" id="rtext" style="margin-top:10px">${ctx}${c.ps.map(i=>paraHTML(s.paras[i],{marks:factMarks(s.paras[i])})).join('')}</article>
+      ${exHTML(s,c.ps)}
       ${rn===1&&L.no<=3?'<div class="tip" style="margin-top:12px">קראו לאט, ואפשר גם פעמיים. הפרטים המודגשים הם מה שהשאלות בודקות: מועדים, גורמים מוסמכים וסוגי עבירות.</div>':''}
       <button class="btn primary block" id="go" style="margin-top:14px">${nxt&&nxt.t==='q'?'קראתי, לשאלה ←':'המשך ←'}</button>`;
     bindExit();
@@ -935,6 +954,7 @@ function renderReader(){
   ${s.partial?`<p class="partial">בחומר למבחן: סעיף ${esc(s.partial)} בלבד. מוצג החלק הרלוונטי.</p>`:''}
   <div class="legend" ${prefs.hl?'':'hidden'} id="legend"><span class="t">מועדים</span><span class="a">גורמים</span><span class="o">סוג עבירה</span></div>
   <article class="panel lawtext ${prefs.hl?'hl':''}" id="rtext" style="margin-top:10px">${s.paras.map(p=>paraHTML(p,{marks:factMarks(p)})).join('')}</article>
+  ${exHTML(s)}
   <div class="chips" style="margin-top:12px"><span class="chip ${stt===2?'acc':''}">${STATE_NAME[stt]} · ${sc}%</span><span class="chip">${(s.items||[]).length} פריטי תרגול</span></div>
   <div class="stack" style="margin-top:14px">
     ${reader.back==='path'&&lesOpen?'':`<button class="btn ${isLearned(s)?'':'primary'} block" id="to-les">${isLearned(s)?'ללמוד שוב':'ללמוד'} בשיעור ${lessonFor(s).no} · ${esc(lessonFor(s).range)}</button>`}
